@@ -1,0 +1,297 @@
+-- =========================
+--        LOAD WIND UI
+-- =========================
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local LocalPlayer = Players.LocalPlayer
+local MusicCache = {}
+
+local CorrectKey = "Thanakrit2010"
+local SavedInput = ""
+local Unlocked = false
+
+-- =========================
+--        CREATE WINDOW
+-- =========================
+local Window = WindUI:CreateWindow({
+    Title = "DEV:THANAKRIT2010 IG:EZMXYXII",
+    Icon = "key",
+    Author = "ติดต่อ เขียนสคริป >> https://discord.gg/ppw7AcnsQd",
+    Folder = "MusicHub",
+    Size = UDim2.fromOffset(580,400),
+    Theme = "Dark"
+})
+
+-- =========================
+--        KEY TAB
+-- =========================
+local KeyTab = Window:Tab({
+    Title = "Key System",
+    Icon = "key"
+})
+
+KeyTab:Section({ Title = "Enter Key" })
+
+KeyTab:Input({
+    Title = "ใส่ Key",
+    Placeholder = "Enter key...",
+    Callback = function(text)
+        SavedInput = text
+    end
+})
+
+-- =========================
+--        LOAD MUSIC SYSTEM
+-- =========================
+local function LoadMusic()
+
+local MusicTab = Window:Tab({
+    Title = "Music",
+    Icon = "music"
+})
+
+MusicTab:Section({ Title = "ระบบดึงข้อมูลเพลงขั้นสูง" })
+
+local SelectedMusicPlayer = nil
+
+-- ===== รายชื่อผู้เล่น =====
+local function GetPlayerList()
+    local list = {}
+    for _,plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            table.insert(list,plr.Name)
+        end
+    end
+    return list
+end
+
+local MusicDropdown = MusicTab:Dropdown({
+    Title = "เลือกผู้เล่น",
+    Values = GetPlayerList(),
+    Callback = function(value)
+        SelectedMusicPlayer = Players:FindFirstChild(value)
+    end
+})
+
+Players.PlayerAdded:Connect(function()
+    MusicDropdown:Refresh(GetPlayerList())
+end)
+
+Players.PlayerRemoving:Connect(function()
+    MusicDropdown:Refresh(GetPlayerList())
+end)
+
+local MusicLabel = MusicTab:Paragraph({
+    Title = "ข้อมูลเพลง",
+    Desc = "ยังไม่มีข้อมูล"
+})
+
+-- ===== ดึงข้อมูลเพลง =====
+local function GetMusicInfoFromPlayer(player)
+
+    if not player or not player.Character then
+        return nil
+    end
+
+    for _,v in pairs(player.Character:GetDescendants()) do
+        if v:IsA("Sound") and v.SoundId ~= "" then
+
+            local id = string.match(v.SoundId,"rbxassetid://(%d+)")
+            if not id then
+                id = string.match(v.SoundId,"%d%d%d%d%d%d+")
+            end
+
+            if id then
+
+                if MusicCache[id] then
+                    return MusicCache[id]
+                end
+
+                local success,info = pcall(function()
+                    return MarketplaceService:GetProductInfo(tonumber(id))
+                end)
+
+                if success and info then
+
+                    MusicCache[id] = {
+                        Id = id,
+                        Name = info.Name or "ไม่พบชื่อ",
+                        Creator = (info.Creator and info.Creator.Name) or "ไม่ทราบ"
+                    }
+
+                    return MusicCache[id]
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+-- ===== หาคนใกล้ =====
+local function GetNearestPlayer()
+
+    local nearest = nil
+    local shortestDistance = math.huge
+
+    if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        return nil
+    end
+
+    local myPos = LocalPlayer.Character.HumanoidRootPart.Position
+
+    for _,plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+
+            local distance = (myPos - plr.Character.HumanoidRootPart.Position).Magnitude
+
+            if distance < shortestDistance then
+                shortestDistance = distance
+                nearest = plr
+            end
+        end
+    end
+
+    return nearest
+end
+
+-- ===== ดึงเพลงจากคนที่เลือก =====
+MusicTab:Button({
+    Title = "ดึง + ก๊อป จากคนที่เลือก",
+    Callback = function()
+
+        if not SelectedMusicPlayer then
+            WindUI:Notify({
+                Title = "ล้มเหลว ❌",
+                Description = "ยังไม่ได้เลือกผู้เล่น",
+                Duration = 3
+            })
+            return
+        end
+
+        local data = GetMusicInfoFromPlayer(SelectedMusicPlayer)
+
+        if data then
+
+            if setclipboard then
+                setclipboard(data.Id)
+            end
+
+            MusicLabel:SetDesc(
+                "👤 เจ้าของ: "..SelectedMusicPlayer.Name..
+                "\n🆔 ID: "..data.Id..
+                "\n🎵 ชื่อเพลง: "..data.Name..
+                "\n🎼 คนทำเพลง: "..data.Creator..
+                "\n📋 สถานะ: ก๊อปสำเร็จ ✅"
+            )
+
+            WindUI:Notify({
+                Title = "สำเร็จ",
+                Description = "ก๊อปเพลงแล้ว",
+                Duration = 2
+            })
+
+        else
+            WindUI:Notify({
+                Title = "ล้มเหลว",
+                Description = "ผู้เล่นไม่มีเพลง",
+                Duration = 3
+            })
+        end
+    end
+})
+
+-- ===== ก๊อปเพลงคนใกล้ =====
+MusicTab:Button({
+    Title = "ก๊อปเพลง คนที่ใกล้ที่สุด",
+    Callback = function()
+
+        local nearest = GetNearestPlayer()
+
+        if not nearest then
+            WindUI:Notify({
+                Title = "ล้มเหลว",
+                Description = "ไม่พบผู้เล่น",
+                Duration = 3
+            })
+            return
+        end
+
+        local data = GetMusicInfoFromPlayer(nearest)
+
+        if data then
+
+            if setclipboard then
+                setclipboard(data.Id)
+            end
+
+            MusicLabel:SetDesc(
+                "👤 เจ้าของ: "..nearest.Name..
+                "\n🆔 ID: "..data.Id..
+                "\n🎵 ชื่อเพลง: "..data.Name..
+                "\n🎼 คนทำเพลง: "..data.Creator..
+                "\n📋 สถานะ: ก๊อปสำเร็จ ✅"
+            )
+
+            WindUI:Notify({
+                Title = "สำเร็จ",
+                Description = "ก๊อปเพลงจากคนใกล้ที่สุดแล้ว",
+                Duration = 2
+            })
+
+        else
+            WindUI:Notify({
+                Title = "ล้มเหลว",
+                Description = "คนใกล้ไม่มีเพลง",
+                Duration = 3
+            })
+        end
+    end
+})
+
+-- ===== รีเซ็ต =====
+MusicTab:Button({
+    Title = "รีเซ็ตข้อมูล",
+    Callback = function()
+        SelectedMusicPlayer = nil
+        MusicLabel:SetDesc("🔄 รีเซ็ตแล้ว")
+        if setclipboard then
+            setclipboard("")
+        end
+    end
+})
+
+end
+
+-- =========================
+--        KEY BUTTON
+-- =========================
+KeyTab:Button({
+    Title = "ยืนยันคีย์",
+    Callback = function()
+
+        if SavedInput == CorrectKey and not Unlocked then
+
+            Unlocked = true
+
+            WindUI:Notify({
+                Title = "สำเร็จ",
+                Description = "Key ถูกต้อง ✅",
+                Duration = 2
+            })
+
+            LoadMusic()
+
+        else
+            WindUI:Notify({
+                Title = "ผิดพลาด",
+                Description = "Key ไม่ถูกต้อง ❌",
+                Duration = 3
+            })
+        end
+
+    end
+})
